@@ -1,0 +1,439 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geometer.dev/schemas/proof/v1/envelope.v1.schema.json",
+  "title": "Geometer Proof Envelope (geometer.envelope/1)",
+  "description": "Portable, canonical, cryptographically verifiable proof envelope binding a Geometer Charter, subject revision, exact verification counts, separate standing axes (outcome, integrity, applicability), evidence digests, optional system-of-record reconciliation, classical or post-quantum hybrid signatures, and optional TEE hardware attestation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "spec",
+    "id",
+    "profile",
+    "assurance_level",
+    "issued_ms",
+    "window",
+    "charter",
+    "issuer",
+    "subject",
+    "standing",
+    "counts",
+    "findings",
+    "evidence",
+    "exclusions",
+    "unknowns",
+    "signature_suite",
+    "signatures"
+  ],
+  "properties": {
+    "spec": {
+      "const": "geometer.envelope/1",
+      "description": "Fixed envelope version identifier. Verifiers MUST reject unknown spec versions."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^envelope:[0-9a-f]{64}$",
+      "description": "Content-derived envelope identifier: 'envelope:' + sha256('geometer.envelope/1\\n' || canonical signature-free envelope bytes)."
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "core",
+        "commerce",
+        "markets",
+        "memory",
+        "privacy",
+        "quantum",
+        "custom"
+      ],
+      "description": "Envelope domain profile determining profile-specific extension semantics and verification rules."
+    },
+    "assurance_level": {
+      "type": "string",
+      "enum": ["G1", "G2", "G3", "G4"],
+      "description": "Geometer Assurance Level evidenced by this envelope. G4 requires reconciliation and valid signatures."
+    },
+    "issued_ms": {
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "description": "Issuance timestamp as Unix epoch milliseconds encoded as an unsigned decimal string (geo/2 u64 rule)."
+    },
+    "window": {
+      "type": "object",
+      "description": "Time window covered by the observations or reconciliation in this envelope.",
+      "additionalProperties": false,
+      "required": ["from_ms", "to_ms"],
+      "properties": {
+        "from_ms": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "description": "Window start (Unix epoch ms, decimal string)."
+        },
+        "to_ms": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "description": "Window end (Unix epoch ms, decimal string; MUST be >= from_ms and <= issued_ms)."
+        }
+      }
+    },
+    "charter": {
+      "type": "object",
+      "description": "Immutable reference to the Geometer Charter governing this envelope.",
+      "additionalProperties": false,
+      "required": ["id", "version", "digest"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$",
+          "description": "Charter identifier."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Charter human-readable version label."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest of the canonical Charter JSON bytes."
+        }
+      }
+    },
+    "issuer": {
+      "type": "object",
+      "description": "Entity and tool that assembled and signed the envelope. Keys listed here are hints only; trust comes exclusively from the verifier's trust policy.",
+      "additionalProperties": false,
+      "required": ["id", "name", "generator", "keys"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generator": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name and version of the software that generated this envelope."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^key:[0-9a-f]{64}$"
+          },
+          "description": "Key identities ('key:' + sha256(public_key_bytes)) expected to sign this envelope."
+        }
+      }
+    },
+    "subject": {
+      "type": "object",
+      "description": "Exact pinned software revision, environment, fidelity, and control boundary assessed.",
+      "additionalProperties": false,
+      "required": ["name", "revision_digest", "fidelity", "boundary"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Content digest of the assessed codebase or artifact revision."
+        },
+        "build_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Optional container image or compiled binary digest."
+        },
+        "environment_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Optional digest of the geo/2 EnvironmentSpec."
+        },
+        "fidelity": {
+          "type": "string",
+          "enum": ["simulated", "staging", "production"],
+          "description": "Honesty invariant: simulated stand-ins MUST be labeled 'simulated', never 'production'."
+        },
+        "boundary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["statement", "covered", "outside"],
+          "properties": {
+            "statement": { "type": "string", "minLength": 1 },
+            "covered": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "outside": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "standing": {
+      "type": "object",
+      "description": "Three strictly separate axes that MUST NEVER be merged into a single pass/fail badge or safety score.",
+      "additionalProperties": false,
+      "required": ["outcome", "integrity", "applicability"],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "violation_found",
+            "no_violation_observed_within_scope",
+            "unknown_or_incomplete",
+            "proved_for_declared_model"
+          ],
+          "description": "Conservative semantic result across required rules (never 'passed' when any required rule is unknown or unexercised)."
+        },
+        "integrity": {
+          "type": "string",
+          "enum": [
+            "verified_against_policy",
+            "unsigned",
+            "untrusted_key",
+            "invalid_signature",
+            "unverifiable_suite"
+          ],
+          "description": "Cryptographic integrity standing evaluated against a verifier's trust policy."
+        },
+        "applicability": {
+          "type": "string",
+          "enum": [
+            "current",
+            "stale_or_unverified_status",
+            "superseded",
+            "invalidated",
+            "withdrawn",
+            "expired"
+          ],
+          "description": "Whether this envelope still applies to the current system, rules, and time window."
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "description": "Exact observed counts (Geometer Honesty Invariant: count, never grade).",
+      "additionalProperties": false,
+      "required": [
+        "trials",
+        "faults_injected",
+        "rules_evaluated",
+        "violations",
+        "unknowns",
+        "not_exercised",
+        "excluded_paths"
+      ],
+      "properties": {
+        "trials": { "type": "integer", "minimum": 0 },
+        "faults_injected": { "type": "integer", "minimum": 0 },
+        "rules_evaluated": { "type": "integer", "minimum": 0 },
+        "violations": { "type": "integer", "minimum": 0 },
+        "unknowns": { "type": "integer", "minimum": 0 },
+        "not_exercised": { "type": "integer", "minimum": 0 },
+        "excluded_paths": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "description": "Per-rule findings pinning each rule_digest and separating attempts from confirmed effects.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule_id", "rule_digest", "outcome", "statement", "evidence_ids"],
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$"
+          },
+          "rule_digest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "violation_found",
+              "no_violation_observed_within_scope",
+              "unknown_or_incomplete",
+              "not_exercised",
+              "proved_for_declared_model"
+            ]
+          },
+          "statement": { "type": "string", "minLength": 1 },
+          "evidence_ids": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "description": "Content-addressed evidence items (including geo/2 SystemAssessment, ledger checkpoints, or trial logs).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "role", "digest", "required", "payload_state"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$"
+          },
+          "role": { "type": "string", "minLength": 1 },
+          "digest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "required": { "type": "boolean" },
+          "payload_state": {
+            "type": "string",
+            "enum": ["present", "redacted", "withheld_private", "withheld_secret", "deleted"]
+          }
+        }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Explicit list of paths, channels, or guarantees excluded from this envelope."
+    },
+    "unknowns": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Explicit list of open unknowns, missing receipts, or unverified assumptions."
+    },
+    "reconciliation": {
+      "type": "object",
+      "description": "Post-effect reconciliation against the Charter's declared system_of_record (REQUIRED when assurance_level is G4).",
+      "additionalProperties": false,
+      "required": [
+        "system_of_record",
+        "reconciled_ms",
+        "matched_effects",
+        "unmatched_dispatches",
+        "external_mutations",
+        "status"
+      ],
+      "properties": {
+        "system_of_record": { "type": "string", "minLength": 1 },
+        "reconciled_ms": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "matched_effects": { "type": "integer", "minimum": 0 },
+        "unmatched_dispatches": { "type": "integer", "minimum": 0 },
+        "external_mutations": { "type": "integer", "minimum": 0 },
+        "status": {
+          "type": "string",
+          "enum": ["reconciled", "discrepancy_found", "incomplete"]
+        },
+        "ledger_checkpoint_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "signature_suite": {
+      "type": "string",
+      "enum": ["ed25519", "ml-dsa-65", "ed25519+ml-dsa-65"],
+      "description": "Required cryptographic signature suite for this envelope. Hybrid 'ed25519+ml-dsa-65' requires BOTH a valid ed25519 signature and a valid ml-dsa-65 signature."
+    },
+    "signatures": {
+      "type": "array",
+      "description": "Zero or more detached signatures bound to the envelope id, suite, algorithm, and key id. Empty only when unsigned (standing.integrity MUST be 'unsigned').",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["suite", "algorithm", "key", "signature"],
+        "properties": {
+          "suite": {
+            "type": "string",
+            "enum": ["geo-ed25519/1", "geo-ml-dsa-65/1"],
+            "description": "Versioned Geometer signature suite identifier."
+          },
+          "algorithm": {
+            "type": "string",
+            "enum": ["ed25519", "ml-dsa-65"],
+            "description": "Concrete signing algorithm."
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^key:[0-9a-f]{64}$",
+            "description": "Signing key identity ('key:' + sha256 of raw public key bytes)."
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+            "minLength": 16,
+            "description": "Raw signature bytes encoded as standard base64 with padding."
+          }
+        }
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "description": "Optional Trusted Execution Environment (TEE) hardware attestation metadata proving execution occurred inside a measured enclave.",
+      "additionalProperties": false,
+      "required": ["tee_type", "measurement", "report_format", "quote"],
+      "properties": {
+        "tee_type": {
+          "type": "string",
+          "enum": ["amd-sev-snp", "intel-tdx"],
+          "description": "Confidential computing hardware platform."
+        },
+        "measurement": {
+          "type": "string",
+          "pattern": "^(sha256:[0-9a-f]{64}|sha384:[0-9a-f]{96})$",
+          "description": "Launch measurement digest (e.g., SEV-SNP MEASUREMENT or TDX MRTD)."
+        },
+        "report_format": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Attestation report format identifier (e.g., 'sev-snp-report/v2', 'tdx-quote/v4')."
+        },
+        "quote": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+          "minLength": 16,
+          "description": "Raw hardware attestation report/quote encoded as standard base64 with padding."
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 16,
+          "description": "Freshness challenge bound inside report_data (typically derived from the envelope id)."
+        },
+        "tcb_version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Hardware TCB/firmware version string."
+        },
+        "cert_chain_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest of the vendor certificate chain (VCEK/ASK/ARK or Intel PCK chain)."
+        },
+        "claims": {
+          "type": "object",
+          "description": "Optional extracted non-normative hardware claims (debug_disabled, smt_status, etc.)."
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "description": "Profile-specific structured metadata (for commerce, markets, memory, privacy, quantum, or custom profiles). Covered by the envelope id and signatures."
+    }
+  }
+}

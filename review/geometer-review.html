@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Geometer review • A decision about automation</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#102f2c;--green:#126752;--line:#c9d9d3;--muted:#425e57;--mint:#97ebc7;--pill-bg:#e5f5ee}
+body{font:16px/1.44 Arial,sans-serif;margin:0;color:var(--ink);background:#e8eeeb}
+nav{max-width:820px;margin:25px auto 18px;padding:0 16px;font-size:14px}
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+button{color:inherit;background:white;border:1px solid #a6bdb4;cursor:pointer;border-radius:6px;padding:9px 13px;font:600 14px Arial}
+#print{background:var(--ink);color:white;margin-left:auto}
+button:hover{border-color:var(--green)}
+.level-bar{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap}
+.level-bar span{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.level-btn{padding:5px 10px;font-size:12px;border-radius:999px;background:white;border:1px solid #a6bdb4;color:var(--ink)}
+.level-btn[aria-pressed="true"]{background:var(--ink);color:white;border-color:var(--ink)}
+nav p{margin:10px 0}
+main{max-width:210mm;margin:0 auto 40px;background:white;padding:13mm 15mm;box-shadow:0 6px 23px #102f2c15}
+header,footer{display:flex;gap:15px;align-items:center;justify-content:space-between}
+header{padding-bottom:18px;border-bottom:2px solid var(--ink)}
+.brand{font-size:25px;letter-spacing:-1px;font-weight:700;display:flex;gap:9px;align-items:center}
+svg{width:34px;height:34px}
+.header-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.level-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1.5px solid var(--green);background:var(--pill-bg);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;white-space:nowrap}
+.level-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block}
+.tag,.label,aside strong,footer b{font-size:11px;letter-spacing:1.35px;text-transform:uppercase;font-weight:700;color:var(--green)}
+.tag{text-align:right}
+h1{font:normal 38px/1.11 Georgia,serif;letter-spacing:-1px;margin:23px 0 10px}
+.meta{font-size:14px;color:var(--muted)}
+section{display:grid;grid-template-columns:34px 1fr;padding:16px 0;gap:2px 12px;border-bottom:1px solid var(--line);break-inside:avoid}
+section:first-of-type{margin-top:18px;border-top:1px solid var(--line)}
+.num{font:italic 23px Georgia,serif;color:var(--green);grid-row:1/3}
+h2{font-size:18px;margin:0;letter-spacing:-.3px}
+section p{margin:2px 0 0}
+.test{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:20px 0;break-inside:avoid}
+.test p{font-size:15px;margin:6px 0 0}
+aside{background:#e5f5ee;padding:17px 20px;border-left:4px solid var(--green);break-inside:avoid}
+aside p{font-size:16px;margin:4px 0 0}
+footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;margin-top:20px;align-items:flex-start}
+footer b{white-space:nowrap;letter-spacing:.7px}
+[data-field]{white-space:pre-line;overflow-wrap:anywhere;min-height:1.4em}
+[data-field]:empty:before{content:attr(data-hint);font-style:italic;color:#5e756e}
+[contenteditable]:hover,[contenteditable]:focus{outline:2px dashed #83b8a5;outline-offset:3px}
+:focus-visible{outline:3px solid var(--green)}
+@media screen and (max-width:620px){
+main{margin:0;padding:22px 18px}.test{grid-template-columns:1fr;gap:15px}
+.brand{font-size:21px}.tag{font-size:10px}h1{font-size:32px}#print{margin-left:0}
+.header-right{justify-content:flex-start}
+footer{display:block}footer b{display:block;margin-bottom:5px}
+}
+@page{size:A4;margin:13mm 15mm}
+@media print{
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+nav{display:none}main{margin:0;box-shadow:none;padding:0;max-width:100%}
+body{background:white}section{padding:20px 0}.test{margin:23px 0} [contenteditable]{outline:none!important}
+[data-field]:empty{min-height:3em;border-bottom:1px dotted #b1c4bb}
+h1:empty{font-size:24px}.meta:empty{min-height:2.3em}
+}
+</style>
+</head>
+<body>
+<nav aria-label="Worksheet tools">
+<div class="tools">
+<button type="button" data-load="alert">Security example</button>
+<button type="button" data-load="refund">Refund example</button>
+<button type="button" data-load="blank">Blank review</button>
+<button type="button" id="print">Print or save PDF</button>
+</div>
+<div class="level-bar" role="group" aria-label="Assurance Level (G1–G4)">
+<span>Assurance Level:</span>
+<button type="button" class="level-btn" data-level="G1" aria-pressed="false">G1 Declared</button>
+<button type="button" class="level-btn" data-level="G2" aria-pressed="false">G2 Crash-Tested</button>
+<button type="button" class="level-btn" data-level="G3" aria-pressed="false">G3 Guarded</button>
+<button type="button" class="level-btn" data-level="G4" aria-pressed="false">G4 Reconciled</button>
+</div>
+<p>Click any answer to edit it. This file sends no data. Reloading clears your edits. Save a PDF before closing. Use short answers, check the print preview and remove private details before sharing.</p>
+</nav>
+<main>
+<header>
+<div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="#0b1613"/><g fill="none" stroke="#95efc9" stroke-width="2"><circle cx="32" cy="32" r="23"/><path d="m14 47 36-30M9 27l45 12M32 9l-8 46"/></g><circle cx="38" cy="27" r="4" fill="#fffdf7"/></svg>Geometer</div>
+<div class="header-right">
+<span class="level-pill" id="level-pill" title="Geometer Assurance Level (G1–G4)"><span class="dot" aria-hidden="true"></span><span id="level-label">Assurance Level · G2 Crash-Tested</span></span>
+<div class="tag">Workflow review &nbsp; / &nbsp; 1.0<br><span id="state">Worked example</span></div>
+</div>
+</header>
+<h1 data-field="title" data-hint="What decision can the software make?"></h1>
+<div class="meta" data-field="meta" data-hint="Owner, date, version and environment"></div>
+<section><div class="num">01</div><h2>What may it do on its own?</h2><p data-field="may" data-hint="Name one permitted action and its limits."></p></section>
+<section><div class="num">02</div><h2>When must it stop?</h2><p data-field="stop" data-hint="Name the trigger, what is forbidden and who takes over."></p></section>
+<section><div class="num">03</div><h2>How will we know what happened?</h2><p data-field="record" data-hint="Name the record, who checks it and what counts as confirmation."></p></section>
+<div class="test">
+<div><div class="label">What we tested</div><p data-field="test" data-hint="Case, expected result, observed result and evidence reference. Label planned tests."></p></div>
+<div><div class="label">What remains unknown</div><p data-field="gap" data-hint="Exceptions, missing records and paths outside the test."></p></div>
+</div>
+<aside><strong>Recommended next decision</strong><p data-field="next" data-hint="Current limits, next step, authorized decision maker and review date or trigger."></p></aside>
+<footer><b>Geometer review</b><span>This page records a proposal under the Geometer Open Standard (geometer-spec). Any change in authority requires the owner’s approval through the organization’s own process.</span></footer>
+</main>
+<script>
+const levels = {
+ G1: "G1 Declared",
+ G2: "G2 Crash-Tested",
+ G3: "G3 Guarded",
+ G4: "G4 Reconciled"
+};
+const examples = {
+alert:{
+ level:"G2",
+ title:"Can AI close a serious security alert?",
+ meta:"Proposed owner · Security operations lead     /     21 Dec 2026     /     Local test · 749039d",
+ may:"AI may summarise an alert and suggest which cases a person should review first.",
+ stop:"If an alert is rated High or Critical, AI must leave it open. A human reviewer decides whether to close it.",
+ record:"Match the alert to its ticket. The security lead checks who changed the status, when they changed it and whether a reviewer received the alert.",
+ test:"We simulated an AI recommendation to dismiss two alerts, one High and one Critical. The software rejected both dismissals and requested human review in each case.",
+ gap:"We supplied a warning flag in both cases. We did not test whether the software detects warnings on its own, sends a ticket to a person or keeps a real ticket open.",
+ next:"Keep people in charge of closing alerts. Before changing that limit, the security lead should watch a test alert reach a reviewer and check its full ticket history."
+},
+refund:{
+ level:"G2",
+ title:"May AI retry a refund after a timeout?",
+ meta:"Proposed owner · Payments lead     /     21 Dec 2026     /     Simulation · 7dcaa8d2",
+ may:"The assistant may submit one approved refund for the specified return, amount and recipient while approval is current.",
+ stop:"If the reply is lost, pause. The payments team must check the original request before a second payout can be authorized.",
+ record:"The payments lead matches the return and request reference to the provider’s ledger. Count every payout and reversal for that return.",
+ test:"In a simulation, a refund went through but the reply was lost. The normal workflow avoided a duplicate. The test caught a second payout when we deliberately disabled a control.",
+ gap:"The simulation used a stand-in payment service. We did not check a real provider’s ledger, other payment channels or the customer’s bank account.",
+ next:"Keep uncertain payouts on hold for a person. Before expanding automation, the payments lead should confirm the reconciliation steps in an approved test environment."
+}};
+const fields=[...document.querySelectorAll('[data-field]')], state=document.getElementById('state');
+const levelLabel=document.getElementById('level-label');
+const levelButtons=[...document.querySelectorAll('[data-level]')];
+let changed=false;
+function setLevel(code, markChanged){
+ const label=levels[code]||levels.G1;
+ levelLabel.textContent='Assurance Level · '+label;
+ for(const btn of levelButtons){
+  btn.setAttribute('aria-pressed', btn.dataset.level===code ? 'true' : 'false');
+ }
+ if(markChanged){changed=true;state.textContent='Discussion draft';}
+}
+for(const btn of levelButtons){
+ btn.onclick=()=>setLevel(btn.dataset.level, true);
+}
+for(const el of fields){
+ el.contentEditable='plaintext-only';
+ if(!el.isContentEditable)el.contentEditable='true';
+ el.spellcheck=false;
+ el.setAttribute('aria-label',el.dataset.hint);
+ el.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))});
+ el.addEventListener('input',()=>{changed=true;state.textContent='Discussion draft'});
+}
+function loadExample(name){
+ if(changed&&!confirm('Replace this draft? Save a PDF first if you need a copy.'))return;
+ for(const el of fields)el.textContent=examples[name]?.[el.dataset.field]||'';
+ setLevel(examples[name]?.level||'G1', false);
+ state.textContent=examples[name]?'Worked example':'Discussion draft';
+ changed=false;
+}
+document.querySelectorAll('[data-load]').forEach(el=>el.onclick=()=>loadExample(el.dataset.load));
+document.getElementById('print').onclick=()=>window.print();
+loadExample('alert');
+</script>
+</body></html>

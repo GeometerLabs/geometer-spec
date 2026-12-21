@@ -1,0 +1,318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geometer.dev/schemas/charter/v1/geometer-charter.v1.schema.json",
+  "title": "Geometer Charter (geometer.charter/1)",
+  "description": "Declarative boundary specification for an automated workflow or AI agent. Defines who owns the decision, what action touches which system of record, what the software may do autonomously, when it must stop for a human, what is forbidden, how unknown outcomes are handled, required fault tests, and explicit coverage exclusions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "spec",
+    "id",
+    "version",
+    "title",
+    "owner",
+    "action",
+    "autonomy",
+    "modules",
+    "tests",
+    "coverage",
+    "target_level"
+  ],
+  "properties": {
+    "spec": {
+      "const": "geometer.charter/1",
+      "description": "Fixed schema version identifier. Decoders MUST reject unknown spec strings."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$",
+      "description": "Stable, globally unique Charter identifier matching the geo/2 id grammar."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Human-readable Charter version label (e.g., SemVer '1.0.0'). Canonical SHA-256 digest of the Charter is the normative version identity."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 200,
+      "description": "Plain-English name of the automated workflow or decision covered by this Charter."
+    },
+    "owner": {
+      "type": "object",
+      "description": "Accountable human role and governance process responsible for approving changes to this Charter.",
+      "additionalProperties": false,
+      "required": ["role", "approval_system", "contact"],
+      "properties": {
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Job title or operational role accountable for the workflow (e.g., 'Payments Engineering Lead')."
+        },
+        "approval_system": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where authority changes and human approvals are recorded (e.g., 'GitHub CODEOWNERS + ServiceNow CAB')."
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Reachable team alias, distribution list, or escalation handle for incidents and review."
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "description": "The primary side-effecting action governed by this Charter and the authoritative system of record against which outcomes are reconciled.",
+      "additionalProperties": false,
+      "required": ["name", "target", "system_of_record", "description"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonical operation name (e.g., 'payments.refund', 'secops.alert.triage', 'orders.submit')."
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Service, API, or tool endpoint that executes the action."
+        },
+        "system_of_record": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Authoritative ledger, database, or ticket store used to confirm actual effects and reconcile G4 proof."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Plain-English summary of what the action mutates and why it requires bounded autonomy."
+        }
+      }
+    },
+    "autonomy": {
+      "type": "object",
+      "description": "Explicit three-way partition of software authority plus fail-closed policy for uncertain outcomes.",
+      "additionalProperties": false,
+      "required": ["allow", "require_human", "forbid", "on_unknown_outcome"],
+      "properties": {
+        "allow": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Concrete actions and numeric/scope limits the software may execute without human intervention."
+        },
+        "require_human": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Triggers that MUST pause execution and obtain an explicit, bound human approval before dispatch."
+        },
+        "forbid": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Actions the software MUST NEVER execute under any circumstances (enforced unconditionally by Guard)."
+        },
+        "on_unknown_outcome": {
+          "type": "string",
+          "enum": [
+            "hold_for_human",
+            "deny",
+            "reconcile_first",
+            "escalate_and_freeze"
+          ],
+          "description": "Mandatory fail-closed behavior when a prior effect, downstream reply, or authority check is unknown. Blind retry is never permitted."
+        }
+      }
+    },
+    "modules": {
+      "type": "object",
+      "description": "Optional assurance modules governing stateful memory, data privacy/redaction, and cryptographic proof signing.",
+      "additionalProperties": false,
+      "properties": {
+        "memory": {
+          "type": "object",
+          "description": "Rules for persistent agent memory, state retention, and authority isolation.",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether persistent cross-turn or cross-session memory is active for this workflow."
+            },
+            "scope": {
+              "type": "string",
+              "enum": ["none", "session_only", "tenant_isolated", "task_scoped"],
+              "description": "Isolation boundary for stored memory."
+            },
+            "max_retention_days": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Maximum retention duration in days (0 means ephemeral/in-memory only)."
+            },
+            "provenance_required": {
+              "type": "boolean",
+              "description": "If true, retrieved memory entries MUST carry source provenance and cannot elevate authority."
+            }
+          }
+        },
+        "privacy": {
+          "type": "object",
+          "description": "Controls for PII redaction, secret scrubbing, and evidence export visibility.",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether privacy and secret-redaction controls are active on logs and proof artifacts."
+            },
+            "redact_fields": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Field names or data classes that MUST be redacted before persisting evidence."
+            },
+            "evidence_visibility": {
+              "type": "string",
+              "enum": ["private", "restricted_auditor", "redacted_public"],
+              "description": "Default visibility tier for exported evidence payloads."
+            },
+            "block_secret_egress": {
+              "type": "boolean",
+              "description": "If true, payloads matching secret detectors are withheld (withheld_secret) from exports."
+            }
+          }
+        },
+        "signing": {
+          "type": "object",
+          "description": "Cryptographic signature suite and optional TEE attestation requirements for G4 Proof Envelopes.",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether signed geometer.envelope/1 artifacts are required (MUST be true for target_level G4)."
+            },
+            "suite": {
+              "type": "string",
+              "enum": ["ed25519", "ml-dsa-65", "ed25519+ml-dsa-65"],
+              "description": "Required signature suite. Hybrid 'ed25519+ml-dsa-65' requires both classical and post-quantum signatures to verify."
+            },
+            "profile": {
+              "type": "string",
+              "enum": ["core", "commerce", "markets", "memory", "privacy", "quantum", "custom"],
+              "description": "Target geometer.envelope/1 profile."
+            },
+            "tee_attestation": {
+              "type": "string",
+              "enum": ["none", "amd-sev-snp", "intel-tdx"],
+              "description": "Optional hardware enclave attestation requirement."
+            }
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "description": "Fault-injection, concurrency, and adversarial perturbation requirements for G2 Explore verification.",
+      "additionalProperties": false,
+      "required": ["required_faults", "runner"],
+      "properties": {
+        "required_faults": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "timeout_before_effect",
+              "timeout_after_effect",
+              "partial_effect",
+              "duplicate_delivery",
+              "ack_loss",
+              "crash_restart",
+              "hostile_tool_response",
+              "long_conversation",
+              "compaction",
+              "handoff",
+              "model_change",
+              "stale_state",
+              "concurrent_race"
+            ]
+          },
+          "description": "Fault classes (from geo/2 FaultClass and PerturbationKind) that MUST be exercised before claiming G2 or higher."
+        },
+        "runner": {
+          "type": "object",
+          "description": "How the G2 exploration/test suite is executed against controlled doubles or sandboxes.",
+          "additionalProperties": false,
+          "required": ["kind", "command"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["geometer-explore", "pytest", "cargo-test", "vitest", "go-test", "custom"],
+              "description": "Test harness or exploration engine type."
+            },
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Reproducible CLI command invoked in an isolated sandbox to exercise required_faults."
+            },
+            "doubles_only": {
+              "type": "boolean",
+              "description": "True when tests run exclusively against stand-in doubles with no live external network egress."
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Maximum wall-clock budget in seconds per exploration run."
+            }
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "description": "Honesty boundary: explicitly names both what is covered and what is outside Geometer's control or testing.",
+      "additionalProperties": false,
+      "required": ["covered_paths", "exclusions"],
+      "properties": {
+        "covered_paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Specific code paths, gateways, tool routes, or queues inside the declared control boundary."
+        },
+        "exclusions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Paths, side channels, external systems, or failure modes explicitly NOT covered. MUST be non-empty (no system has zero exclusions)."
+        }
+      }
+    },
+    "target_level": {
+      "type": "string",
+      "enum": ["G1", "G2", "G3", "G4"],
+      "description": "Target Geometer Assurance Level (G1 Declared, G2 Crash-Tested, G3 Guarded, G4 Reconciled)."
+    }
+  }
+}
