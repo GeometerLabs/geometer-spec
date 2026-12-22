@@ -6,10 +6,12 @@ Standard-library-only Python 3 validator that checks:
   2. All example Charters under examples/ (strictly against the Charter JSON Schema
      plus semantic invariants like non-empty owner, system_of_record, exclusions,
      and G4 signing requirements)
-  3. Protocol schema (protocol/core.toml)
-  4. Shared cross-language test vectors (protocol/fixtures/vectors.json and siblings)
-  5. Proof assessment fixtures (proof/fixtures/assessment/ and evidence file digests)
-  6. Standalone offline Review Worksheet (review/geometer-review.html)
+  3. Cross-language Charter conformance vectors (charter/vectors.json positive
+     canonical digests and negative rejection cases)
+  4. Protocol schema (protocol/core.toml)
+  5. Shared cross-language test vectors (protocol/fixtures/vectors.json and siblings)
+  6. Proof assessment fixtures (proof/fixtures/assessment/ and evidence file digests)
+  7. Standalone offline Review Worksheet (review/geometer-review.html)
 
 Usage:
     python3 tools/validate.py
@@ -356,6 +358,101 @@ def check_schemas(errors: list[str]) -> tuple[dict[str, Any] | None, dict[str, A
     return loaded[0], loaded[1]
 
 
+def canonical_charter_digest(doc: dict[str, Any]) -> str:
+    """Compute the normative SHA-256 digest over UTF-8 compact sorted-key JSON."""
+    canonical = json.dumps(
+        doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(canonical).hexdigest()
+
+
+def validate_charter_doc(doc: Any, charter_schema: dict[str, Any] | None) -> list[str]:
+    """Validate one Charter document against the JSON Schema and semantic invariants."""
+    doc_errors: list[str] = []
+
+    if charter_schema is not None:
+        doc_errors.extend(validate_against_schema(doc, charter_schema))
+
+    # Additional semantic invariants beyond structural JSON Schema checks
+    if not isinstance(doc, dict):
+        return doc_errors
+
+    for field in ("version", "title"):
+        val = doc.get(field)
+        if isinstance(val, str) and not val.strip():
+            doc_errors.append(f"{field} must be non-empty and non-whitespace")
+
+    owner = doc.get("owner")
+    if isinstance(owner, dict):
+        for field in ("role", "approval_system", "contact"):
+            val = owner.get(field)
+            if isinstance(val, str) and not val.strip():
+                doc_errors.append(f"owner.{field} must be non-empty")
+
+    action = doc.get("action")
+    if isinstance(action, dict):
+        for field in ("name", "target", "system_of_record", "description"):
+            val = action.get(field)
+            if isinstance(val, str) and not val.strip():
+                doc_errors.append(f"action.{field} must be non-empty")
+
+    autonomy = doc.get("autonomy")
+    if isinstance(autonomy, dict):
+        for field in ("allow", "require_human", "forbid"):
+            items = autonomy.get(field)
+            if isinstance(items, list):
+                for idx, item in enumerate(items):
+                    if isinstance(item, str) and not item.strip():
+                        doc_errors.append(f"autonomy.{field}[{idx}] must be non-whitespace")
+
+    modules = doc.get("modules")
+    if isinstance(modules, dict):
+        privacy = modules.get("privacy")
+        if isinstance(privacy, dict) and isinstance(privacy.get("redact_fields"), list):
+            for idx, item in enumerate(privacy["redact_fields"]):
+                if isinstance(item, str) and not item.strip():
+                    doc_errors.append(
+                        f"modules.privacy.redact_fields[{idx}] must be non-whitespace"
+                    )
+
+    tests = doc.get("tests")
+    if isinstance(tests, dict):
+        runner = tests.get("runner")
+        if isinstance(runner, dict):
+            cmd = runner.get("command")
+            if isinstance(cmd, str) and not cmd.strip():
+                doc_errors.append("tests.runner.command must be non-empty")
+
+    coverage = doc.get("coverage")
+    if isinstance(coverage, dict):
+        covered_paths = coverage.get("covered_paths")
+        if not covered_paths:
+            doc_errors.append("coverage.covered_paths must be non-empty")
+        elif isinstance(covered_paths, list):
+            for idx, item in enumerate(covered_paths):
+                if isinstance(item, str) and not item.strip():
+                    doc_errors.append(f"coverage.covered_paths[{idx}] must be non-whitespace")
+
+        exclusions = coverage.get("exclusions")
+        if not exclusions:
+            doc_errors.append("coverage.exclusions must be non-empty (Honesty Invariant)")
+        elif isinstance(exclusions, list):
+            for idx, item in enumerate(exclusions):
+                if isinstance(item, str) and not item.strip():
+                    doc_errors.append(f"coverage.exclusions[{idx}] must be non-whitespace")
+
+    # G4 workflows MUST enable cryptographic signing with an explicit suite
+    if doc.get("target_level") == "G4":
+        signing = modules.get("signing") if isinstance(modules, dict) else None
+        if not isinstance(signing, dict) or signing.get("enabled") is not True:
+            doc_errors.append("target_level G4 requires modules.signing.enabled == true")
+        suite = signing.get("suite") if isinstance(signing, dict) else None
+        if not isinstance(suite, str) or not suite.strip():
+            doc_errors.append("target_level G4 requires modules.signing.suite")
+
+    return doc_errors
+
+
 def check_examples(charter_schema: dict[str, Any] | None, errors: list[str]) -> int:
     """Validate all example Charters under examples/."""
     examples_dir = REPO_ROOT / "examples"
@@ -378,11 +475,9 @@ def check_examples(charter_schema: dict[str, Any] | None, errors: list[str]) -> 
             errors.append(f"{rel}: parse error: {exc}")
             continue
 
-        if charter_schema is not None:
-            for err in validate_against_schema(doc, charter_schema):
-                errors.append(f"{rel}: {err}")
+        for err in validate_charter_doc(doc, charter_schema):
+            errors.append(f"{rel}: {err}")
 
-        # Additional semantic invariants beyond structural JSON Schema checks
         if isinstance(doc, dict):
             cid = doc.get("id")
             if isinstance(cid, str):
@@ -390,33 +485,114 @@ def check_examples(charter_schema: dict[str, Any] | None, errors: list[str]) -> 
                     errors.append(f"{rel}: duplicate Charter id {cid!r}")
                 seen_ids.add(cid)
 
-            # Ensure non-whitespace strings in critical governance fields
-            owner = doc.get("owner", {})
-            for f in ("role", "approval_system", "contact"):
-                if isinstance(owner, dict) and not str(owner.get(f, "")).strip():
-                    errors.append(f"{rel}: owner.{f} must be non-empty")
-
-            action = doc.get("action", {})
-            for f in ("name", "target", "system_of_record", "description"):
-                if isinstance(action, dict) and not str(action.get(f, "")).strip():
-                    errors.append(f"{rel}: action.{f} must be non-empty")
-
-            coverage = doc.get("coverage", {})
-            if isinstance(coverage, dict):
-                if not coverage.get("covered_paths"):
-                    errors.append(f"{rel}: coverage.covered_paths must be non-empty")
-                if not coverage.get("exclusions"):
-                    errors.append(f"{rel}: coverage.exclusions must be non-empty (Honesty Invariant)")
-
-            # G4 workflows MUST enable cryptographic signing
-            if doc.get("target_level") == "G4":
-                signing = doc.get("modules", {}).get("signing", {})
-                if not isinstance(signing, dict) or signing.get("enabled") is not True:
-                    errors.append(f"{rel}: target_level G4 requires modules.signing.enabled == true")
-                if not signing.get("suite"):
-                    errors.append(f"{rel}: target_level G4 requires modules.signing.suite")
-
     return len(files)
+
+
+def check_charter_vectors(
+    charter_schema: dict[str, Any] | None, errors: list[str]
+) -> dict[str, int]:
+    """Validate shared cross-language Charter conformance vectors in charter/vectors.json."""
+    stats = {"positive": 0, "negative": 0, "digests_verified": 0}
+    vectors_path = REPO_ROOT / "charter" / "vectors.json"
+    if not vectors_path.is_file():
+        errors.append("Missing charter/vectors.json")
+        return stats
+
+    try:
+        vec_doc = load_json_strict(vectors_path)
+    except Exception as exc:
+        errors.append(f"charter/vectors.json: parse error: {exc}")
+        return stats
+
+    if not isinstance(vec_doc, dict):
+        errors.append("charter/vectors.json: root must be a JSON object")
+        return stats
+
+    positive = vec_doc.get("positive")
+    negative = vec_doc.get("negative")
+    if not isinstance(positive, list) or not positive:
+        errors.append("charter/vectors.json: 'positive' must be a non-empty list")
+        positive = []
+    if not isinstance(negative, list) or not negative:
+        errors.append("charter/vectors.json: 'negative' must be a non-empty list")
+        negative = []
+
+    seen_ids: set[str] = set()
+
+    for idx, entry in enumerate(positive):
+        if not isinstance(entry, dict):
+            errors.append(f"charter/vectors.json positive[{idx}]: entry must be an object")
+            continue
+        vid = entry.get("id")
+        if not isinstance(vid, str) or not vid.strip():
+            errors.append(f"charter/vectors.json positive[{idx}]: missing id")
+            vid = f"positive[{idx}]"
+        elif vid in seen_ids:
+            errors.append(f"charter/vectors.json: duplicate vector id {vid!r}")
+        else:
+            seen_ids.add(vid)
+
+        charter = entry.get("charter")
+        if not isinstance(charter, dict):
+            errors.append(f"charter/vectors.json positive ({vid}): missing charter object")
+            continue
+
+        charter_errors = validate_charter_doc(charter, charter_schema)
+        for err in charter_errors:
+            errors.append(f"charter/vectors.json positive ({vid}): {err}")
+
+        expected_digest = entry.get("expected_digest")
+        if not isinstance(expected_digest, str) or not re.fullmatch(
+            r"sha256:[0-9a-f]{64}", expected_digest
+        ):
+            errors.append(
+                f"charter/vectors.json positive ({vid}): invalid expected_digest {expected_digest!r}"
+            )
+            continue
+
+        actual_digest = canonical_charter_digest(charter)
+        if actual_digest != expected_digest:
+            errors.append(
+                f"charter/vectors.json positive ({vid}): digest mismatch "
+                f"(expected {expected_digest}, got {actual_digest})"
+            )
+        else:
+            stats["digests_verified"] += 1
+
+    for idx, entry in enumerate(negative):
+        if not isinstance(entry, dict):
+            errors.append(f"charter/vectors.json negative[{idx}]: entry must be an object")
+            continue
+        vid = entry.get("id")
+        if not isinstance(vid, str) or not vid.strip():
+            errors.append(f"charter/vectors.json negative[{idx}]: missing id")
+            vid = f"negative[{idx}]"
+        elif vid in seen_ids:
+            errors.append(f"charter/vectors.json: duplicate vector id {vid!r}")
+        else:
+            seen_ids.add(vid)
+
+        hint = entry.get("expected_error_hint")
+        if not isinstance(hint, str) or not hint.strip():
+            errors.append(
+                f"charter/vectors.json negative ({vid}): missing expected_error_hint"
+            )
+
+        charter = entry.get("charter")
+        if not isinstance(charter, dict):
+            errors.append(f"charter/vectors.json negative ({vid}): missing charter object")
+            continue
+
+        charter_errors = validate_charter_doc(charter, charter_schema)
+        if not charter_errors:
+            errors.append(
+                f"charter/vectors.json negative ({vid}): unexpectedly passed validation "
+                f"(expected error hint: {hint!r})"
+            )
+
+    stats["positive"] = len(positive)
+    stats["negative"] = len(negative)
+    return stats
 
 
 def check_protocol(errors: list[str]) -> dict[str, int]:
@@ -575,6 +751,7 @@ def main() -> int:
 
     charter_schema, _envelope_schema = check_schemas(errors)
     example_count = check_examples(charter_schema, errors)
+    charter_vec_stats = check_charter_vectors(charter_schema, errors)
     proto_stats = check_protocol(errors)
     proof_stats = check_proof_fixtures(errors)
     check_review_html(errors)
@@ -584,6 +761,11 @@ def main() -> int:
     print("--------------------------------------------------")
     print(f"  Schemas checked:              2 (charter/v1, proof/envelope/v1)")
     print(f"  Example Charters validated:   {example_count}")
+    print(
+        f"  Charter conformance vectors:  {charter_vec_stats['positive']} positive "
+        f"({charter_vec_stats['digests_verified']} digests verified), "
+        f"{charter_vec_stats['negative']} negative"
+    )
     print(
         f"  Protocol core.toml (geo/2):   {proto_stats['records']} records, "
         f"{proto_stats['enums']} enums, {proto_stats['unions']} unions"
