@@ -431,6 +431,78 @@
         }
       }
     },
+    "decision_stages": {
+      "type": "object",
+      "description": "Optional three-stage cryptographic decision summary separating (1) observed inputs and freshness, (2) authorized Guard/kernel decision, and (3) independent system-of-record confirmation (ADR-0072).",
+      "additionalProperties": false,
+      "required": ["observed_inputs", "authorized_decision"],
+      "properties": {
+        "observed_inputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["digest", "freshness_verified"],
+          "properties": {
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "max_age_ms": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "freshness_verified": { "type": "boolean" },
+            "source_snapshot_digests": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "authorized_decision": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome", "charter_digest"],
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "enum": ["allow", "deny", "hold", "simplex_fallback", "unknown"]
+            },
+            "charter_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "lease_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$"
+            },
+            "fallback_target": { "type": "string", "minLength": 1 },
+            "hardware_approval_verified": { "type": "boolean" }
+          }
+        },
+        "confirmed_effect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": ["confirmed", "unconfirmed", "discrepancy", "not_dispatched"]
+            },
+            "system_of_record": { "type": "string", "minLength": 1 },
+            "receipt_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "confirmed_ms": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        }
+      }
+    },
     "extensions": {
       "type": "object",
       "description": "Profile-specific structured metadata (for commerce, markets, memory, privacy, quantum, or custom profiles). Covered by the envelope id and signatures."

@@ -450,6 +450,47 @@ def validate_charter_doc(doc: Any, charter_schema: dict[str, Any] | None) -> lis
         if not isinstance(suite, str) or not suite.strip():
             doc_errors.append("target_level G4 requires modules.signing.suite")
 
+    # Optional ADR-0072 hardware-inspired authority primitives semantic checks
+    if isinstance(autonomy, dict):
+        simplex = autonomy.get("simplex_fallback")
+        if isinstance(simplex, dict):
+            target = simplex.get("target")
+            if isinstance(target, str) and not target.strip():
+                doc_errors.append("autonomy.simplex_fallback.target must be non-whitespace")
+            desc = simplex.get("description")
+            if isinstance(desc, str) and not desc.strip():
+                doc_errors.append("autonomy.simplex_fallback.description must be non-whitespace")
+
+        hw_app = autonomy.get("hardware_approval")
+        if isinstance(hw_app, dict):
+            methods = hw_app.get("methods")
+            if hw_app.get("required") is True and (not isinstance(methods, list) or len(methods) == 0):
+                doc_errors.append(
+                    "autonomy.hardware_approval.methods must be non-empty when required == true"
+                )
+            rp_id = hw_app.get("rp_id")
+            if isinstance(rp_id, str) and not rp_id.strip():
+                doc_errors.append("autonomy.hardware_approval.rp_id must be non-whitespace")
+
+    leases = doc.get("leases")
+    if isinstance(leases, dict):
+        default_ttl = leases.get("default_ttl_seconds")
+        max_ttl = leases.get("max_ttl_seconds")
+        if (
+            isinstance(default_ttl, int)
+            and not isinstance(default_ttl, bool)
+            and isinstance(max_ttl, int)
+            and not isinstance(max_ttl, bool)
+            and default_ttl > max_ttl
+        ):
+            doc_errors.append("leases.default_ttl_seconds must be <= leases.max_ttl_seconds")
+
+    rev_cats = doc.get("revocation_categories")
+    if isinstance(rev_cats, list):
+        for idx, cat in enumerate(rev_cats):
+            if isinstance(cat, str) and not cat.strip():
+                doc_errors.append(f"revocation_categories[{idx}] must be non-whitespace")
+
     return doc_errors
 
 

@@ -48,6 +48,9 @@ A valid Charter satisfies **Geometer Assurance Level `G1` (Declared)** and provi
 | `tests` | `object` | Yes | Fault-injection requirements (`required_faults`, `runner`). |
 | `coverage` | `object` | Yes | Control boundary (`covered_paths` and mandatory non-empty `exclusions`). |
 | `target_level` | `"G1" \| "G2" \| "G3" \| "G4"` | Yes | Intended Geometer Assurance Level for this workflow. |
+| `leases` | `object` | No | Optional multi-dimensional `AuthorityLease` defaults, attenuation policy, and vector `resource_caps` (ADR-0072). |
+| `freshness` | `object` | No | Optional input-freshness watchdog ceiling (`max_staleness_ms`, `require_snapshot_match`; ADR-0072). |
+| `revocation_categories` | `string[]` | No | Optional category circuit-breaker tags (e.g. `money_movement`, `infra_mutation`; ADR-0072). |
 
 ---
 
@@ -86,6 +89,12 @@ Partitions authority into three mutually intelligible lists plus a mandatory fai
   - `deny`: Reject the call outright without side effects.
   - `reconcile_first`: Query the `system_of_record` for an authoritative receipt before deciding whether to proceed or hold.
   - `escalate_and_freeze`: Halt the workflow/session and page the owner before any further mutations.
+- `simplex_fallback` *(optional object, ADR-0072)* — Declares a pinned deterministic fallback route `{ target, mode, triggers, description? }` activated outside the probabilistic model when any listed trigger fires:
+  - `mode`: `deterministic_handler` | `reduce_only` | `read_only_fallback` | `reconcile_lookup`.
+  - `triggers` *(non-empty unique list)*: `unknown_outcome`, `boundary_breach`, `stale_context`, `budget_exhausted`, `model_timeout`, `category_revoked`.
+- `hardware_approval` *(optional object, ADR-0072)* — Declares cryptographic call-bound hardware approval requirements `{ required, methods?, rp_id? }` for held calls:
+  - `methods` *(required non-empty unique list when `required: true`)*: `webauthn_es256`, `webauthn_ed25519`, `ed25519_key`.
+  - `rp_id`: Expected WebAuthn Relying Party ID when WebAuthn methods are enabled.
 
 > **Why blind retry is never an option:** Under a `timeout_after_effect` fault, the provider committed the mutation before the network dropped the reply. Blindly retrying causes duplicate refunds, duplicate trades, or corrupted state.
 
@@ -119,6 +128,17 @@ Enforces Geometer's honesty boundary:
 
 - `covered_paths` *(non-empty list)* — Every gateway, wrapper, service route, or queue governed by Geometer.
 - `exclusions` *(non-empty list)* — Every bypass path, unmonitored channel, third-party internal retry, or manual admin path outside Geometer's visibility. **An empty `exclusions` list is invalid**: every real system has boundaries, and hiding them violates Geometer's Honesty Invariants.
+
+### Optional Hardware-Inspired Runtime Controls (ADR-0072)
+
+Three strictly additive top-level fields let a Charter declare bounded delegation, context freshness, and category-scoped circuit breakers without breaking existing `geometer.charter/1` documents or changing their canonical digest when omitted:
+
+- **`leases`**: `{ default_ttl_seconds?, max_ttl_seconds?, allow_attenuation?, resource_caps? }`
+  - When both TTLs are present, `default_ttl_seconds <= max_ttl_seconds` is required.
+  - `resource_caps` bounds simultaneous saturating vector counters: `currency_minor_units`, `effect_count`, `llm_tokens`, `compute_ms`, and `records_read` (all non-negative integers).
+- **`freshness`**: `{ max_staleness_ms, require_snapshot_match? }`
+  - Positive millisecond ceiling (`max_staleness_ms >= 1`) after which authoritative reads decay to Kleene `Unknown` instead of silently passing.
+- **`revocation_categories`**: non-empty list of unique category labels (such as `money_movement`, `external_comms`, `infra_mutation`) that operators can revoke independently at runtime without halting read-only capabilities.
 
 ---
 

@@ -104,6 +104,31 @@ High-assurance deployments (especially `G3` Guards and `G4` Reconcilers running 
 
 ---
 
+## 5.1. Optional Three-Stage Decision Summary (`decision_stages`, ADR-0072)
+
+An envelope MAY include an optional `decision_stages` object that cleanly separates the three stages of an enforced action so offline verifiers and auditors never conflate an allowed request with a confirmed real-world effect:
+
+1. **`observed_inputs`** *(required when `decision_stages` is present)*:
+   - `digest`: canonical `sha256:...` digest of the observed call inputs and referenced authoritative reads.
+   - `freshness_verified` *(boolean)* and optional `max_age_ms` *(decimal uint64 string)* and `source_snapshot_digests` *(`sha256:...[]`)*.
+2. **`authorized_decision`** *(required when `decision_stages` is present)*:
+   - `outcome`: `allow` | `deny` | `hold` | `simplex_fallback` | `unknown`.
+   - `charter_digest`: canonical `sha256:...` digest of the Charter or policy bundle under which the decision was made.
+   - Optional `lease_id`, `fallback_target` (required semantically when `outcome == "simplex_fallback"`), and `hardware_approval_verified` *(boolean)*.
+3. **`confirmed_effect`** *(optional)*:
+   - `status`: `confirmed` | `unconfirmed` | `discrepancy` | `not_dispatched`.
+   - Optional `system_of_record`, `receipt_digest` (`sha256:...`), and `confirmed_ms` *(decimal uint64 string)*.
+
+### Consistency Rules for `decision_stages`
+
+When `decision_stages` is present, an offline verifier MUST enforce:
+- `confirmed_effect.status == "confirmed"` MUST be rejected if `authorized_decision.outcome != "allow"` (an out-of-band side effect on a non-allowed call MUST be reported as `"discrepancy"`).
+- `confirmed_effect.status == "confirmed"` MUST carry a `receipt_digest` from the independent `system_of_record`.
+- `authorized_decision.outcome == "simplex_fallback"` MUST specify a non-empty `fallback_target`.
+- If `authorized_decision.outcome == "allow"` and `observed_inputs.freshness_verified == false`, the verifier flags an honesty/freshness inconsistency.
+
+---
+
 ## 6. Offline Verification Algorithm (Normative Summary)
 
 An independent verifier checking a `geometer.envelope/1` document MUST evaluate and report each check separately:
@@ -114,7 +139,8 @@ An independent verifier checking a `geometer.envelope/1` document MUST evaluate 
 4. **G4 Reconciliation Check:** If `assurance_level == "G4"`, require `reconciliation` to be present and `signatures` to be non-empty.
 5. **Signature Suite Check:** Verify every suite mandated by `signature_suite` (both classical and PQ for `ed25519+ml-dsa-65`) against the reader's trust policy. Any unknown suite MUST yield `integrity: "unverifiable_suite"` (never valid).
 6. **TEE Attestation Check (if present):** Verify hardware quote signature chain, measurement against expected policy measurement, and `report_data` binding.
-7. **Status & Applicability Check:** Evaluate expiry, supersession, invalidation, or withdrawal using a trusted, sufficiently fresh status snapshot. Without fresh status, report `applicability: "stale_or_unverified_status"`.
+7. **Three-Stage Decision Check (if `decision_stages` is present):** Verify consistency across `observed_inputs`, `authorized_decision`, and `confirmed_effect` (no `"confirmed"` status without `"allow"` and a `receipt_digest`).
+8. **Status & Applicability Check:** Evaluate expiry, supersession, invalidation, or withdrawal using a trusted, sufficiently fresh status snapshot. Without fresh status, report `applicability: "stale_or_unverified_status"`.
 
 ---
 

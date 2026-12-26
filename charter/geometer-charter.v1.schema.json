@@ -132,6 +132,81 @@
             "escalate_and_freeze"
           ],
           "description": "Mandatory fail-closed behavior when a prior effect, downstream reply, or authority check is unknown. Blind retry is never permitted."
+        },
+        "simplex_fallback": {
+          "type": "object",
+          "description": "Optional deterministic Simplex fallback route activated when a covered trigger fires (ADR-0072).",
+          "additionalProperties": false,
+          "required": ["target", "mode", "triggers"],
+          "properties": {
+            "target": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Pinned deterministic fallback handler, route, or procedure identifier."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "deterministic_handler",
+                "reduce_only",
+                "read_only_fallback",
+                "reconcile_lookup"
+              ],
+              "description": "Deterministic degradation strategy executed outside the probabilistic model."
+            },
+            "triggers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "unknown_outcome",
+                  "boundary_breach",
+                  "stale_context",
+                  "budget_exhausted",
+                  "model_timeout",
+                  "category_revoked"
+                ]
+              },
+              "description": "Exact operational conditions that activate this Simplex fallback."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "hardware_approval": {
+          "type": "object",
+          "description": "Optional requirement for cryptographic call-bound hardware approvals (WebAuthn/Passkey/FIDO2 or hardware Ed25519 key; ADR-0072).",
+          "additionalProperties": false,
+          "required": ["required"],
+          "properties": {
+            "required": {
+              "type": "boolean",
+              "description": "When true, held calls MUST carry a verified hardware approval assertion bound to the canonical call challenge."
+            },
+            "methods": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "webauthn_es256",
+                  "webauthn_ed25519",
+                  "ed25519_key"
+                ]
+              },
+              "description": "Permitted cryptographic approval assertion suites."
+            },
+            "rp_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Expected WebAuthn Relying Party ID (domain) when WebAuthn suites are used."
+            }
+          }
         }
       }
     },
@@ -313,6 +388,60 @@
       "type": "string",
       "enum": ["G1", "G2", "G3", "G4"],
       "description": "Target Geometer Assurance Level (G1 Declared, G2 Crash-Tested, G3 Guarded, G4 Reconciled)."
+    },
+    "leases": {
+      "type": "object",
+      "description": "Optional multi-dimensional AuthorityLease bounds for sub-agent delegation and saturating resource budgets (ADR-0072).",
+      "additionalProperties": false,
+      "properties": {
+        "default_ttl_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_ttl_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "allow_attenuation": {
+          "type": "boolean"
+        },
+        "resource_caps": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "currency_minor_units": { "type": "integer", "minimum": 0 },
+            "effect_count": { "type": "integer", "minimum": 0 },
+            "llm_tokens": { "type": "integer", "minimum": 0 },
+            "compute_ms": { "type": "integer", "minimum": 0 },
+            "records_read": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "freshness": {
+      "type": "object",
+      "description": "Optional input-freshness watchdog ceiling decaying stale authoritative reads to Kleene unknown (ADR-0072).",
+      "additionalProperties": false,
+      "required": ["max_staleness_ms"],
+      "properties": {
+        "max_staleness_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "require_snapshot_match": {
+          "type": "boolean"
+        }
+      }
+    },
+    "revocation_categories": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Optional category-scoped circuit-breaker tags (e.g., money_movement, external_comms, infra_mutation) allowing instant partial authority revocation without halting read-only operations (ADR-0072)."
     }
   }
 }
