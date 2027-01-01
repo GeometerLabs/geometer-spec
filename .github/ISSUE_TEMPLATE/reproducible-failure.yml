@@ -1,0 +1,109 @@
+name: Reproducible Failure Report
+description: Report a schema ambiguity, canonical encoding conflict, or validator/fixture failure with a minimal reproducible case.
+title: "[Spec Failure]: "
+labels: ["bug", "needs-repro"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Security Notice
+        **Do NOT report security or cryptographic specification vulnerabilities in a public GitHub issue.**
+        Report security issues privately per `SECURITY.md` (email `security@geometer.dev` or use GitHub Security Advisories).
+
+        Use synthetic fixtures and published test keys only — never attach live keys, production secrets, or personal data.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Specification Component
+      description: Which part of `geometer-spec` exhibited the failure or ambiguity?
+      options:
+        - charter/geometer-charter.v1.schema.json
+        - charter/SPEC.md
+        - charter/vectors.json
+        - levels/LEVELS.md
+        - proof/envelope.v1.schema.json
+        - proof/SPEC.md
+        - proof/fixtures/assessment
+        - protocol/core.toml
+        - protocol/README.md
+        - protocol/fixtures/vectors.json
+        - review/geometer-review.html
+        - examples
+        - tools/validate.py
+        - other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Spec Version or Git Commit SHA
+      description: Tag or exact `git rev-parse HEAD` commit SHA.
+      placeholder: "e.g., geometer.charter/1 @ 4b2e91f0"
+    validations:
+      required: true
+
+  - type: input
+    id: runtime
+    attributes:
+      label: OS & Runtime Versions
+      description: Operating system, Python 3 version, and any external validator/codec runtime involved.
+      placeholder: "e.g., Ubuntu 24.04 (x86_64), Python 3.12.7"
+    validations:
+      required: true
+
+  - type: textarea
+    id: charter_or_fixture
+    attributes:
+      label: Minimal Charter, Envelope, or Wire Fixture
+      description: Paste the smallest sanitized Charter (`geometer.charter/1`), Proof Envelope (`geometer.envelope/1`), or `geo/2` record demonstrating the issue.
+      placeholder: |
+        {
+          "spec": "geometer.charter/1",
+          "id": "example.minimal",
+          ...
+        }
+      render: json
+    validations:
+      required: true
+
+  - type: textarea
+    id: counts
+    attributes:
+      label: Expected vs. Actual Counts & Validation Output
+      description: Exact expected vs. actual counts (errors, positive/negative vectors, verified digests, exit code).
+      placeholder: |
+        Expected:
+        - exit_code: 1
+        - validation_errors: 1 (missing coverage.exclusions)
+
+        Actual:
+        - exit_code: 0
+        - validation_errors: 0
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Sanitized Replay Bundle / Offline Reproduction Steps
+      description: Exact offline command(s) (e.g., `python3 tools/validate.py`) and sanitized fixture or replay bundle to reproduce.
+      placeholder: |
+        1. Save fixture above to ...
+        2. Run: python3 tools/validate.py
+        3. Observe exact output / digest mismatch: ...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Pre-submission Checks
+      options:
+        - label: This is NOT a security vulnerability (security issues belong in private disclosure per `SECURITY.md` / `security@geometer.dev`).
+          required: true
+        - label: All fixtures and transcripts are synthetic and free of secrets, private keys, or personal data.
+          required: true
+        - label: I reproduced this failure offline against the version/commit listed above.
+          required: true
