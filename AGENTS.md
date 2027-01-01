@@ -45,5 +45,5 @@ Additional hard rules:
 
 - **Forbidden wording:** Never claim that conformance makes a system `safe`, `guaranteed`, `certified`, or that `we take the risk`.
 - **Never weaken schemas, charters, or vectors:** Do not remove negative rejection vectors from `charter/vectors.json` or `protocol/fixtures/vectors.json`, relax required fields (such as non-empty `coverage.exclusions` or `G4` signing requirements), or drop digest checks in `tools/validate.py`.
-- **Private security reporting:** Do not file public issues for security vulnerabilities in the specification, cryptographic suites, or verification logic. Report them privately per `SECURITY.md` (`security@geometer.dev`).
+- **Private security reporting:** Do not file public issues for security vulnerabilities in the specification, cryptographic suites, or verification logic. Report them in private to `hello@geometer.dev`, with “Security” in the subject.
 - **Licence discipline:** All contributions are Apache-2.0 (`LICENSE`, `NOTICE`).

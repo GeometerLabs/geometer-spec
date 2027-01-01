@@ -8,7 +8,7 @@ body:
       value: |
         ### Security Notice
         **Do NOT report security or cryptographic specification vulnerabilities in a public GitHub issue.**
-        Report security issues privately per `SECURITY.md` (email `security@geometer.dev` or use GitHub Security Advisories).
+        Report a security problem in private. Write to `hello@geometer.dev` with “Security” in the subject.
 
         Use synthetic fixtures and published test keys only — never attach live keys, production secrets, or personal data.
 
@@ -101,7 +101,7 @@ body:
     attributes:
       label: Pre-submission Checks
       options:
-        - label: This is NOT a security vulnerability (security issues belong in private disclosure per `SECURITY.md` / `security@geometer.dev`).
+        - label: This is NOT a security vulnerability (for those, write to `hello@geometer.dev` in private).
           required: true
         - label: All fixtures and transcripts are synthetic and free of secrets, private keys, or personal data.
           required: true
